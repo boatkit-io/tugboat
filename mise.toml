@@ -1,6 +1,6 @@
 [tools]
-go = "1.27.0"
-node = "lts"
+go = "1.27.5"
+node = "26"
 golangci-lint = "latest"
 gotestsum = "latest"
 
