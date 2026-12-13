@@ -5,6 +5,7 @@ import (
 	"errors"
 	"fmt"
 	"sync"
+	"sync/atomic"
 	"testing"
 	"time"
 
@@ -14,11 +15,11 @@ import (
 )
 
 type Activity struct {
-	ran      bool
-	shutdown bool
-	killed   bool
+	ran      atomic.Bool
+	shutdown atomic.Bool
+	killed   atomic.Bool
 
-	runContextCancelledByCaller bool
+	runContextCancelledByCaller atomic.Bool
 
 	name    string
 	runFunc func(context.Context) error
@@ -36,7 +37,7 @@ func (a *Activity) Name() string {
 }
 
 func (a *Activity) Run(ctx context.Context) error {
-	a.ran = true
+	a.ran.Store(true)
 
 	if a.runFunc != nil {
 		if err := a.runFunc(ctx); err != nil {
@@ -45,14 +46,14 @@ func (a *Activity) Run(ctx context.Context) error {
 	}
 
 	if ctx.Err() == context.Canceled {
-		a.runContextCancelledByCaller = true
+		a.runContextCancelledByCaller.Store(true)
 	}
 
 	return nil
 }
 
 func (a *Activity) Shutdown(_ context.Context) error {
-	a.shutdown = true
+	a.shutdown.Store(true)
 
 	halt := make(chan struct{})
 	<-halt
@@ -61,25 +62,25 @@ func (a *Activity) Shutdown(_ context.Context) error {
 }
 
 func (a *Activity) Kill() error {
-	a.killed = true
+	a.killed.Store(true)
 	return nil
 }
 
 func (a *Activity) validate(t *testing.T, runContextCanceledByCaller bool) {
-	if !a.ran {
+	if !a.ran.Load() {
 		t.Errorf("expected %q run function to be invoked, was not", a.Name())
 	}
 
-	if !a.shutdown {
+	if !a.shutdown.Load() {
 		t.Errorf("expected %q shutdown function to be invoked, was not", a.Name())
 	}
 
-	if !a.killed {
+	if !a.killed.Load() {
 		t.Errorf("expected %q kill function to be invoked, was not", a.Name())
 	}
 
-	if e, a := a.runContextCancelledByCaller, runContextCanceledByCaller; e != a {
-		t.Errorf("expected value of %t for runContextCanceledByCaller, got %t", e, a)
+	if got := a.runContextCancelledByCaller.Load(); got != runContextCanceledByCaller {
+		t.Errorf("expected value of %t for runContextCanceledByCaller, got %t", runContextCanceledByCaller, got)
 	}
 }
 
